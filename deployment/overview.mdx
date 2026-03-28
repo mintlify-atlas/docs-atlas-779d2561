@@ -1,0 +1,44 @@
+---
+title: 'Deployment overview'
+description: How Pindeck's components are deployed across Convex, Vercel, and your own infrastructure.
+---
+
+Pindeck is composed of three independently deployed targets. Each serves a distinct role and is deployed through a different process.
+
+## Architecture
+
+<CardGroup cols={3}>
+  <Card title="Convex" icon="database" href="/deployment/convex">
+    Backend functions, real-time database, auth, and media storage actions. Deployed with `bun run deploy:convex`.
+  </Card>
+  <Card title="Vercel" icon="globe" href="/deployment/vercel">
+    The React/Vite SPA built as a static site and served via Vercel's CDN.
+  </Card>
+  <Card title="Discord bot" icon="robot">
+    An always-on Node.js worker hosted on your own server or Hostinger. Lives in a separate repository and is managed independently.
+  </Card>
+</CardGroup>
+
+## Production-first philosophy
+
+Every script in this project enforces that `VITE_CONVEX_URL` points to the **production** Convex deployment before running. The `bun run check:prod-target` script is automatically prepended to every build, serve, and deploy command — it will fail fast if the environment is misconfigured.
+
+This means there is no concept of a "staging" Convex target in normal development. You always work against production.
+
+## Script reference
+
+| Command | Description |
+|---------|-------------|
+| `bun run build` | Production Vite build |
+| `bun run serve` | Serve production bundle on port 4173 |
+| `bun run deploy:convex` | Deploy Convex functions to production |
+| `bun run check:prod-target` | Verify `VITE_CONVEX_URL` is the production Convex URL |
+
+<Note>
+`bun run serve` automatically kills any process already listening on port 4173 before starting.
+</Note>
+
+## Next steps
+
+- [Deploy to Convex](/deployment/convex) — set up and deploy your backend
+- [Deploy to Vercel](/deployment/vercel) — deploy and configure the frontend

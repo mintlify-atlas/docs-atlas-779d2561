@@ -1,0 +1,212 @@
+---
+title: "Boards API"
+description: "Convex queries and mutations for managing boards (collections)."
+---
+
+Boards are named collections of images. They map to the `collections` table in the database.
+
+## Board object
+
+<ResponseField name="_id" type="Id<'collections'>" required>
+  Unique Convex document ID for the board.
+</ResponseField>
+
+<ResponseField name="_creationTime" type="number" required>
+  Timestamp (ms since epoch) when the board was created.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name of the board.
+</ResponseField>
+
+<ResponseField name="userId" type="Id<'users'>" required>
+  ID of the user who owns this board.
+</ResponseField>
+
+<ResponseField name="isPublic" type="boolean" required>
+  Whether the board is publicly visible. Defaults to `false`.
+</ResponseField>
+
+<ResponseField name="imageIds" type="Id<'images'>[]" required>
+  Ordered list of image IDs in this board.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Optional description of the board.
+</ResponseField>
+
+---
+
+## Queries
+
+### `api.boards.list`
+
+Return all boards owned by the authenticated user, newest first.
+
+No arguments. Requires authentication.
+
+**Returns** `Board[]` — array of board objects without hydrated image data.
+
+---
+
+### `api.boards.getById`
+
+Fetch a single board with its images fully hydrated.
+
+<ParamField query="id" type="Id<'collections'>" required>
+  ID of the board to fetch.
+</ParamField>
+
+**Returns** the board object extended with:
+
+<ResponseField name="images" type="object[]" required>
+  Full image objects for each ID in `imageIds`, with `isLiked` populated for the authenticated user. Deleted images are omitted.
+</ResponseField>
+
+<Note>
+  Returns an error if the board does not exist or is not owned by the authenticated user.
+</Note>
+
+---
+
+### `api.boards.getBoardImages`
+
+Fetch only the images for a board, without the board metadata.
+
+<ParamField query="boardId" type="Id<'collections'>" required>
+  ID of the board.
+</ParamField>
+
+**Returns** `Image[]` — image objects with `isLiked` populated. Deleted images are omitted.
+
+---
+
+### `api.boards.getBoardPreviewUrls`
+
+Fetch preview image URLs for multiple boards in one call. Useful for rendering board thumbnail grids.
+
+<ParamField query="boardIds" type="Id<'collections'>[]" required>
+  Array of board IDs to fetch preview URLs for.
+</ParamField>
+
+<ParamField query="limit" type="number" default="4">
+  Maximum number of preview URLs to return per board.
+</ParamField>
+
+**Returns** `Record<string, string[]>` — an object keyed by board ID, where each value is an array of image URLs. For each image, the URL is chosen in priority order: `previewUrl` → `derivativeUrls.medium` → `derivativeUrls.small` → `derivativeUrls.large` → `imageUrl`.
+
+Boards that are not found or not owned by the authenticated user are omitted from the result.
+
+---
+
+## Mutations
+
+### `api.boards.create`
+
+Create a new board.
+
+<ParamField body="name" type="string" required>
+  Display name for the board.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional description.
+</ParamField>
+
+<ParamField body="isPublic" type="boolean" default="false">
+  Whether the board should be public.
+</ParamField>
+
+**Returns** `Id<'collections'>` — the ID of the created board.
+
+---
+
+### `api.boards.addImage`
+
+Add an image to a board.
+
+<ParamField body="boardId" type="Id<'collections'>" required>
+  ID of the board to add the image to.
+</ParamField>
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to add.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the image was added.
+</ResponseField>
+
+<Note>
+  Returns an error if the image is already in the board.
+</Note>
+
+---
+
+### `api.boards.removeImage`
+
+Remove an image from a board.
+
+<ParamField body="boardId" type="Id<'collections'>" required>
+  ID of the board.
+</ParamField>
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to remove.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the image was removed.
+</ResponseField>
+
+---
+
+### `api.boards.update`
+
+Update board metadata. Only fields provided are changed.
+
+<ParamField body="boardId" type="Id<'collections'>" required>
+  ID of the board to update.
+</ParamField>
+
+<ParamField body="name" type="string">
+  New display name.
+</ParamField>
+
+<ParamField body="description" type="string">
+  New description.
+</ParamField>
+
+<ParamField body="isPublic" type="boolean">
+  New visibility setting.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the board was updated.
+</ResponseField>
+
+---
+
+### `api.boards.deleteBoard`
+
+Permanently delete a board. Images referenced by the board are not deleted.
+
+<ParamField body="boardId" type="Id<'collections'>" required>
+  ID of the board to delete.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the board was deleted.
+</ResponseField>
+
+<Warning>
+  This is irreversible. The image records themselves are not affected; only the board and its `imageIds` list are removed.
+</Warning>

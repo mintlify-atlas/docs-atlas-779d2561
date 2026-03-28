@@ -1,0 +1,587 @@
+---
+title: "HTTP endpoints"
+description: "HTTP action endpoints exposed by the Pindeck Convex backend for external integrations."
+---
+
+The Pindeck Convex backend exposes a set of HTTP action endpoints for use by external services such as the Discord bot. All endpoints are mounted on your Convex site URL.
+
+**Base URL**
+
+```
+https://<deployment-name>.convex.site
+```
+
+Replace `<deployment-name>` with your actual Convex deployment name (e.g. `tremendous-jaguar-953`).
+
+## Authentication
+
+All endpoints (except `/smartAnalyzeImage`) require a Bearer token that matches the `INGEST_API_KEY` environment variable set in your Convex Project Settings.
+
+```
+Authorization: Bearer <INGEST_API_KEY>
+```
+
+Requests with a missing or incorrect token receive a `401 Unauthorized` response.
+
+---
+
+## POST /ingestExternal
+
+Ingest an external image URL into Pindeck for a specific user. The image is downloaded, processed, and persisted to NextCloud. A Convex image record is then created for the target user.
+
+For Discord imports (`sourceType: "discord"`), the image lands with `status: pending` and waits for moderation before any AI analysis runs. All other source types trigger AI analysis automatically.
+
+<Note>
+If a record with a matching `externalId` or the same `imageUrl` already exists for the user, the endpoint returns the existing image ID without creating a duplicate.
+</Note>
+
+### Request body
+
+<ParamField body="userId" type="string" required>
+  Convex user ID of the target user. The imported image is assigned to this account.
+</ParamField>
+
+<ParamField body="imageUrl" type="string" required>
+  URL of the image to import. Angle-bracket wrapping (e.g. `<https://...>`) is stripped automatically.
+</ParamField>
+
+<ParamField body="title" type="string" default="Discord Import">
+  Human-readable title for the image.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional description text.
+</ParamField>
+
+<ParamField body="tags" type="string[]">
+  Array of tag strings. `"original"` is always appended automatically.
+</ParamField>
+
+<ParamField body="category" type="string" default="General">
+  Image category. See the gallery for available category values.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Human-readable source label (e.g. a creator name or platform).
+</ParamField>
+
+<ParamField body="sref" type="string">
+  Style reference number extracted from the source message.
+</ParamField>
+
+<ParamField body="externalId" type="string">
+  Deduplication key. If an image with this ID already exists it is returned immediately without re-importing.
+</ParamField>
+
+<ParamField body="sourceType" type="string">
+  Origin of the image. One of `"upload"`, `"discord"`, `"pinterest"`, or `"ai"`. Discord imports are held as `pending` until moderated.
+</ParamField>
+
+<ParamField body="sourceUrl" type="string">
+  Original source URL before any normalization. Stored for reference and used as fallback during backfill.
+</ParamField>
+
+<ParamField body="importBatchId" type="string">
+  Convex ID of an `importBatches` record to group this image with a batch import.
+</ParamField>
+
+### Response
+
+<ResponseField name="imageId" type="string" required>
+  Convex ID of the created (or existing) image record.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Convex user ID the image was assigned to. Echoes back the `userId` from the request.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing `imageUrl` or `userId`, or both were empty after normalization |
+| `401` | Bearer token missing or does not match `INGEST_API_KEY` |
+| `502` | NextCloud persist failed — image could not be downloaded or stored |
+
+### Example
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/ingestExternal \
+  -H "Authorization: Bearer $INGEST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "jd7abc123def456",
+    "imageUrl": "https://cdn.discordapp.com/attachments/123/456/photo.jpg",
+    "title": "Rooftop golden hour",
+    "description": "Cinematic wide shot at dusk",
+    "tags": ["cinematic", "golden-hour"],
+    "category": "Film",
+    "sref": "98765",
+    "externalId": "discord-msg-789",
+    "sourceType": "discord",
+    "sourceUrl": "https://discord.com/channels/111/222/333"
+  }'
+```
+
+```json
+{
+  "imageId": "kg2abc123def4567",
+  "userId": "jd7abc123def456"
+}
+```
+
+---
+
+## POST /discordQueue
+
+Fetch the list of images that are pending moderation for a specific user. Used by the Discord bot to present items for review.
+
+Only images with `status: pending` that belong to a Discord lineage are returned. Each item includes resolved lineage root metadata so the bot can display the original source context.
+
+### Request body
+
+<ParamField body="userId" type="string" required>
+  Convex user ID whose pending queue to fetch.
+</ParamField>
+
+<ParamField body="limit" type="number" default="5">
+  Maximum number of items to return. Clamped to a minimum of `1` and a maximum of `25`.
+</ParamField>
+
+<ParamField body="imageId" type="string">
+  When provided, the response is filtered to only include the item matching this Convex image ID. Useful for checking the status of a specific image.
+</ParamField>
+
+### Response
+
+<ResponseField name="items" type="object[]" required>
+  Array of pending image records.
+
+  <Expandable title="item fields">
+    <ResponseField name="_id" type="string">
+      Convex image ID.
+    </ResponseField>
+    <ResponseField name="title" type="string">
+      Image title.
+    </ResponseField>
+    <ResponseField name="imageUrl" type="string">
+      Public URL of the image.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Always `"pending"` for queue items.
+    </ResponseField>
+    <ResponseField name="aiStatus" type="string">
+      AI processing status. Always `"queued"` until the image is approved.
+    </ResponseField>
+    <ResponseField name="sourceType" type="string">
+      Source of the image (e.g. `"discord"`).
+    </ResponseField>
+    <ResponseField name="sref" type="string">
+      Style reference number, if present.
+    </ResponseField>
+    <ResponseField name="lineageRootImageId" type="string">
+      Convex ID of the root image in this image's lineage chain.
+    </ResponseField>
+    <ResponseField name="lineageRootTitle" type="string">
+      Title of the lineage root image.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Echoes back the `userId` from the request.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing or empty `userId` |
+| `401` | Bearer token missing or does not match `INGEST_API_KEY` |
+
+### Example
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/discordQueue \
+  -H "Authorization: Bearer $INGEST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "jd7abc123def456",
+    "limit": 5
+  }'
+```
+
+```json
+{
+  "items": [
+    {
+      "_id": "kg2abc123def4567",
+      "title": "Rooftop golden hour",
+      "imageUrl": "https://cloud.example.com/public.php/dav/files/<share-token>/pindeck/media-uploads/2025/01_15/original/photo.jpg",
+      "status": "pending",
+      "aiStatus": "queued",
+      "sourceType": "discord",
+      "sref": "98765",
+      "lineageRootImageId": "kg2abc123def4567",
+      "lineageRootTitle": "Rooftop golden hour"
+    }
+  ],
+  "userId": "jd7abc123def456"
+}
+```
+
+---
+
+## POST /discordModerate
+
+Approve, reject, or trigger variation generation for a pending Discord-imported image.
+
+- **Approve** — moves the image to `status: draft` and schedules AI (VLM) analysis.
+- **Reject** — deletes the image record and cleans up any associated NextCloud storage.
+- **Generate** — schedules variation generation immediately. The image must already be approved (`status: active` or `draft`) before calling `generate`.
+
+<Warning>
+Rejection is permanent. The image record and all associated NextCloud files are deleted and cannot be recovered.
+</Warning>
+
+### Request body
+
+<ParamField body="userId" type="string" required>
+  Convex user ID that owns the image.
+</ParamField>
+
+<ParamField body="imageId" type="string" required>
+  Convex image ID to act on.
+</ParamField>
+
+<ParamField body="action" type="string" required>
+  One of `"approve"`, `"reject"`, or `"generate"`.
+</ParamField>
+
+<ParamField body="variationCount" type="number">
+  Number of variations to generate when `action` is `"generate"`. Clamped to 1–12. Defaults to `2`.
+</ParamField>
+
+<ParamField body="modificationMode" type="string">
+  Variation style for `"generate"`. One of `"shot-variation"`, `"action-shot"`, `"b-roll"`, `"coverage"`, `"style-variation"`, or `"subtle-variation"`. Defaults to `"shot-variation"`.
+</ParamField>
+
+<ParamField body="variationDetail" type="string">
+  Optional direction passed to the generation prompt (e.g. `"medium close-up, wet street"`).
+</ParamField>
+
+<ParamField body="aspectRatio" type="string">
+  Output aspect ratio for generated variations. One of `"16:9"`, `"9:16"`, `"1:1"`, `"4:3"`, or `"3:4"`. Defaults to `"16:9"`.
+</ParamField>
+
+### Response
+
+<ResponseField name="ok" type="boolean" required>
+  `true` when the action was applied successfully.
+</ResponseField>
+
+<ResponseField name="message" type="string" required>
+  Human-readable description of the outcome (e.g. `"Image approved."`, `"Image rejected and deleted."`).
+</ResponseField>
+
+<ResponseField name="imageId" type="string" required>
+  Echoes back the `imageId` from the request.
+</ResponseField>
+
+<ResponseField name="userId" type="string" required>
+  Echoes back the `userId` from the request.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Updated `status` field of the image record. Not present after a rejection.
+</ResponseField>
+
+<ResponseField name="aiStatus" type="string">
+  Updated `aiStatus` field of the image record. Not present after a rejection.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing `userId` or `imageId`; invalid `action` value; image is in the wrong state (e.g. calling `generate` on a still-pending image) |
+| `401` | Bearer token missing or does not match `INGEST_API_KEY` |
+
+### Examples
+
+**Approve an image**
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/discordModerate \
+  -H "Authorization: Bearer $INGEST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "jd7abc123def456",
+    "imageId": "kg2abc123def4567",
+    "action": "approve"
+  }'
+```
+
+```json
+{
+  "ok": true,
+  "message": "Image approved.",
+  "imageId": "kg2abc123def4567",
+  "userId": "jd7abc123def456",
+  "status": "draft",
+  "aiStatus": "processing"
+}
+```
+
+**Generate variations**
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/discordModerate \
+  -H "Authorization: Bearer $INGEST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "jd7abc123def456",
+    "imageId": "kg2abc123def4567",
+    "action": "generate",
+    "variationCount": 4,
+    "modificationMode": "shot-variation",
+    "aspectRatio": "16:9"
+  }'
+```
+
+```json
+{
+  "ok": true,
+  "message": "Started generation (4 variations).",
+  "imageId": "kg2abc123def4567",
+  "userId": "jd7abc123def456",
+  "status": "draft",
+  "aiStatus": "processing"
+}
+```
+
+---
+
+## POST /admin/backfillNextcloud
+
+Scan for image records whose URLs are not yet canonical NextCloud URLs and migrate them. Images are either re-uploaded from a source URL or published from an existing NextCloud storage path.
+
+Use `dryRun: true` to inspect what would be migrated before making any changes.
+
+<Tip>
+Run with `dryRun: true` first to assess scope, then re-run without it to apply. Results in the response are capped at 50 entries regardless of how many images are scanned.
+</Tip>
+
+### Request body
+
+<ParamField body="limit" type="number" default="200">
+  Maximum number of images to scan and process. Clamped to 1–1000.
+</ParamField>
+
+<ParamField body="dryRun" type="boolean" default="false">
+  When `true`, the endpoint reports what it would do without writing any changes.
+</ParamField>
+
+<ParamField body="refreshVariants" type="boolean" default="false">
+  When `true`, images that already have a NextCloud `storagePath` but are missing or have stale derivative variants (preview, small, medium, large) are reprocessed to rebuild those derivatives.
+</ParamField>
+
+### Response
+
+<ResponseField name="dryRun" type="boolean" required>
+  Whether the request ran in dry-run mode.
+</ResponseField>
+
+<ResponseField name="refreshVariants" type="boolean" required>
+  Whether variant refresh was enabled.
+</ResponseField>
+
+<ResponseField name="limit" type="number" required>
+  The effective limit that was applied.
+</ResponseField>
+
+<ResponseField name="scanned" type="number" required>
+  Total number of image records examined.
+</ResponseField>
+
+<ResponseField name="migrated" type="number" required>
+  Number of images successfully migrated (or that would be migrated in dry-run mode).
+</ResponseField>
+
+<ResponseField name="failed" type="number" required>
+  Number of images that could not be migrated.
+</ResponseField>
+
+<ResponseField name="skipped" type="number" required>
+  Number of images that were already on canonical NextCloud URLs and required no action.
+</ResponseField>
+
+<ResponseField name="results" type="object[]" required>
+  Per-image result entries (up to 50).
+
+  <Expandable title="result fields">
+    <ResponseField name="imageId" type="string">
+      Convex image ID.
+    </ResponseField>
+    <ResponseField name="title" type="string">
+      Image title.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      One of `"already-cloud"`, `"publish-existing"`, `"rebuild-variants"`, `"re-upload-source"`, `"unrecoverable"`, or `"failed"`.
+    </ResponseField>
+    <ResponseField name="error" type="string">
+      Error message when `status` is `"failed"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401` | Bearer token missing or does not match `INGEST_API_KEY` |
+
+### Example
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/admin/backfillNextcloud \
+  -H "Authorization: Bearer $INGEST_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "limit": 50,
+    "dryRun": true
+  }'
+```
+
+```json
+{
+  "dryRun": true,
+  "refreshVariants": false,
+  "limit": 50,
+  "scanned": 45,
+  "migrated": 40,
+  "failed": 2,
+  "skipped": 3,
+  "results": [
+    {
+      "imageId": "kg2abc123def4567",
+      "title": "Rooftop golden hour",
+      "status": "re-upload-source",
+      "imageUrl": "https://cdn.discordapp.com/attachments/123/456/photo.jpg",
+      "sourceType": "discord"
+    }
+  ]
+}
+```
+
+---
+
+## POST /smartAnalyzeImage
+
+Schedule async VLM analysis for an already-uploaded image. The endpoint enqueues the analysis job and returns immediately — it does not wait for the analysis to complete.
+
+This endpoint is called internally by Pindeck after an image is ingested. It is exposed as an HTTP action for external orchestration (e.g. re-triggering analysis from a script or CI pipeline).
+
+<Note>
+This endpoint does not require a Bearer token. It relies on the Convex session context passed in the request body.
+</Note>
+
+### Request body
+
+<ParamField body="imageId" type="string" required>
+  Convex ID of the image record to analyze.
+</ParamField>
+
+<ParamField body="userId" type="string" required>
+  Convex user ID that owns the image.
+</ParamField>
+
+<ParamField body="storageId" type="string">
+  Convex storage ID of the uploaded file. Either `storageId` or `imageUrl` must be provided.
+</ParamField>
+
+<ParamField body="imageUrl" type="string">
+  Direct URL of the image to analyze. Required when `storageId` is not provided.
+</ParamField>
+
+<ParamField body="title" type="string">
+  Current title of the image, passed as context to the VLM.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Current description, passed as context to the VLM.
+</ParamField>
+
+<ParamField body="tags" type="string[]">
+  Existing tags, passed as context to the VLM.
+</ParamField>
+
+<ParamField body="category" type="string">
+  Current category, passed as context to the VLM.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Source label, passed as context to the VLM.
+</ParamField>
+
+<ParamField body="sref" type="string">
+  Style reference number, stored on the record after analysis.
+</ParamField>
+
+<ParamField body="variationCount" type="number">
+  If greater than `0`, variation generation is scheduled after analysis completes.
+</ParamField>
+
+<ParamField body="modificationMode" type="string">
+  Variation mode to use if `variationCount` is set.
+</ParamField>
+
+### Response
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the analysis job was successfully enqueued.
+</ResponseField>
+
+### Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Missing `imageId`, `userId`, or both `storageId` and `imageUrl` |
+| `500` | Unexpected server error |
+
+### Example
+
+```bash
+curl -X POST https://<deployment-name>.convex.site/smartAnalyzeImage \
+  -H "Content-Type: application/json" \
+  -d '{
+    "imageId": "kg2abc123def4567",
+    "userId": "jd7abc123def456",
+    "imageUrl": "https://cloud.example.com/public.php/dav/files/<share-token>/pindeck/media-uploads/2025/01_15/original/photo.jpg",
+    "title": "Rooftop golden hour",
+    "tags": ["cinematic", "golden-hour"],
+    "category": "Film",
+    "variationCount": 0
+  }'
+```
+
+```json
+{
+  "success": true
+}
+```
+
+---
+
+## Legacy aliases
+
+The following paths are legacy aliases retained for older Discord bot configurations. They map to the same handlers as their canonical equivalents and accept identical request/response payloads.
+
+| Legacy path | Canonical path |
+|-------------|----------------|
+| `POST /discord/queue` | `POST /discordQueue` |
+| `POST /discord/moderation` | `POST /discordModerate` |
+
+<Warning>
+Two additional malformed aliases (`/discord/queue/discordQueue` and `/discord/moderation/discordModerate`) are also supported for backward compatibility with a previous bot URL concatenation bug. Do not use these paths in new integrations.
+</Warning>

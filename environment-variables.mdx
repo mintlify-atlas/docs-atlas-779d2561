@@ -1,0 +1,132 @@
+---
+title: 'Environment variables'
+description: All required and optional environment variables for Pindeck.
+---
+
+Pindeck uses two separate configuration surfaces: the **Convex Project Settings dashboard** for backend secrets, and a local `.env.local` file (or Vercel environment settings) for frontend variables.
+
+<Warning>
+  Convex backend variables must be set in the **Convex Project Settings** dashboard under **Environment Variables**. Do not put these values in `.env.local` — Convex functions running server-side cannot read your local env file.
+</Warning>
+
+## Convex backend
+
+Set the following variables in your Convex project's **Settings → Environment Variables** dashboard.
+
+### Required
+
+<ParamField path="JWT_PRIVATE_KEY" type="string" required>
+  RSA private key used by Convex Auth to sign JWTs. Generate an RSA key pair and paste the private key here. The value should begin with `-----BEGIN PRIVATE KEY-----`.
+</ParamField>
+
+<ParamField path="OPEN_ROUTER_KEY" type="string" required>
+  OpenRouter API key used by Convex actions to call the Vision Language Model for automatic image analysis. This is the primary variable name checked by the backend. `OPENROUTER_API_KEY` is also accepted as a fallback — set either one.
+</ParamField>
+
+<ParamField path="FAL_KEY" type="string" required>
+  fal.ai API key used by Convex actions to generate cinematic image variations via fal.ai Nano Banana Pro.
+</ParamField>
+
+<ParamField path="INGEST_API_KEY" type="string" required>
+  Bearer token that protects the Discord ingest HTTP endpoints (`/ingestExternal`, `/discordQueue`, `/discordModerate`). Set the same value in your Discord bot's environment.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_WEBDAV_BASE_URL" type="string" required>
+  Base URL of your NextCloud WebDAV endpoint, including the user path. Example: `https://cloud.example.com/remote.php/dav/files/username`
+</ParamField>
+
+<ParamField path="NEXTCLOUD_WEBDAV_USER" type="string" required>
+  NextCloud username used for WebDAV authentication.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_WEBDAV_APP_PASSWORD" type="string" required>
+  NextCloud app password for WebDAV authentication. Generate this in NextCloud under **Settings → Security → App passwords**.
+</ParamField>
+
+<ParamField path="AUTH_GOOGLE_ID" type="string" required>
+  Google OAuth client ID. Create credentials at [console.cloud.google.com](https://console.cloud.google.com). Required if Google sign-in is enabled.
+</ParamField>
+
+<ParamField path="AUTH_GOOGLE_SECRET" type="string" required>
+  Google OAuth client secret corresponding to `AUTH_GOOGLE_ID`.
+</ParamField>
+
+<ParamField path="AUTH_GITHUB_ID" type="string" required>
+  GitHub OAuth App client ID. Create an OAuth App at [github.com/settings/developers](https://github.com/settings/developers). Required if GitHub sign-in is enabled.
+</ParamField>
+
+<ParamField path="AUTH_GITHUB_SECRET" type="string" required>
+  GitHub OAuth App client secret corresponding to `AUTH_GITHUB_ID`.
+</ParamField>
+
+<ParamField path="SITE_URL" type="string" required>
+  Public URL of your deployed Pindeck app, without a trailing slash. Used by Convex Auth to construct OAuth redirect/callback URLs. Example: `https://pindeck.app`
+</ParamField>
+
+### Optional
+
+<ParamField path="OPENROUTER_VLM_MODEL" type="string" default="qwen/qwen3-vl-8b-instruct">
+  The OpenRouter model ID to use for Vision Language Model image analysis. Defaults to `qwen/qwen3-vl-8b-instruct` if not set.
+</ParamField>
+
+<ParamField path="OPENROUTER_PROVIDER_SORT" type="string">
+  Controls provider selection order when calling OpenRouter. Accepted values: `price`, `throughput`, or `latency`.
+</ParamField>
+
+<ParamField path="DISCORD_STATUS_WEBHOOK_URL" type="string">
+  Discord webhook URL for posting status notifications when images are queued, approved, rejected, or generated. Create a webhook in your Discord channel under **Integrations → Webhooks**.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_UPLOAD_PREFIX" type="string" default="pindeck/media-uploads">
+  Storage path prefix inside your NextCloud instance where uploaded files are written. Defaults to `pindeck/media-uploads`. Uploaded files are organized as `<prefix>/YYYY/MM_DD/original/<file>`.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_PUBLIC_SHARE_TOKEN" type="string">
+  Public share token for the upload root folder in NextCloud. When set, Pindeck derives browser-safe image URLs from this token using `public.php/dav/files/<token>/...` paths, avoiding per-file share creation.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_UPLOAD_SHARE_TOKEN" type="string">
+  A separate write-enabled share token used by the backend for uploading files. Recommended when you want to keep the public read token separate from the write token.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_PUBLIC_SHARE_PATH" type="string">
+  Optional override for the shared root path. Defaults to the value of `NEXTCLOUD_UPLOAD_PREFIX` when not set.
+</ParamField>
+
+<ParamField path="NEXTCLOUD_PUBLIC_BASE_URL" type="string">
+  Optional override for the NextCloud base URL used when constructing public image URLs. Set this when NextCloud is served behind a reverse proxy with a different hostname.
+</ParamField>
+
+### Other optional backend variables
+
+<ParamField path="GOOGLE_API_KEY" type="string">
+  Google AI (Gemini) API key. Reserved for potential future use with Google's generative AI models. Not required for current image analysis or generation features.
+</ParamField>
+
+## Frontend
+
+Set the following variables in your `.env.local` file for local development, or in your Vercel project's environment variable settings for deployed builds.
+
+<ParamField path="VITE_CONVEX_URL" type="string" required>
+  Your Convex production deployment URL. Must be the `.convex.cloud` URL — not the `.convex.site` URL. This value is read by the Vite frontend at build time and validated before every `build`, `serve`, and `deploy:convex` command.
+
+  ```bash
+  VITE_CONVEX_URL=https://your-deployment-name.convex.cloud
+  ```
+</ParamField>
+
+<ParamField path="VITE_CONVEX_SITE_URL" type="string">
+  Optional Convex site URL (the `.convex.site` domain). Used when frontend tooling or integrations need to reference Convex HTTP action endpoints directly.
+
+  ```bash
+  VITE_CONVEX_SITE_URL=https://your-deployment-name.convex.site
+  ```
+</ParamField>
+
+<ParamField path="CONVEX_DEPLOYMENT" type="string">
+  The short deployment name (e.g. `tremendous-jaguar-953`). Used by CI systems and Vercel to identify the target deployment during `convex deploy` runs. Set this alongside `CONVEX_DEPLOY_KEY` when automating deployments.
+</ParamField>
+
+<ParamField path="CONVEX_DEPLOY_KEY" type="string">
+  Convex deploy key for CI-based deployments. Generate this in the Convex dashboard under **Settings → Deploy Key**. Not required for local development with the Convex CLI.
+</ParamField>

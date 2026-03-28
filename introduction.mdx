@@ -1,0 +1,57 @@
+---
+title: "Pindeck"
+description: "AI-powered visual asset management for filmmakers and creatives — organize, analyze, and generate cinematic imagery."
+---
+
+Pindeck is a full-stack image gallery and creative asset platform built for commercial directors, filmmakers, and visual creatives. Upload your reference images and let AI automatically analyze them, then generate cinematic variations tailored to your project type — all organized into boards you can export as storyboards or pitch decks.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Set up Pindeck and upload your first image in minutes
+  </Card>
+  <Card title="AI Analysis" icon="brain" href="/features/ai-analysis">
+    Automatic title, tags, color palette, and category extraction
+  </Card>
+  <Card title="AI Variations" icon="wand-magic-sparkles" href="/features/ai-variations">
+    Generate cinematic shot variations using fal.ai
+  </Card>
+  <Card title="Boards" icon="layer-group" href="/features/boards">
+    Organize images into boards and export as pitch decks
+  </Card>
+  <Card title="Discord Integration" icon="discord" href="/integrations/discord-bot">
+    Import images from Discord with moderation queue
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/images">
+    Explore the full Convex function and HTTP endpoint reference
+  </Card>
+</CardGroup>
+
+## What Pindeck does
+
+<Steps>
+  <Step title="Upload your reference images">
+    Drag and drop images through the Upload tab. Pindeck stores them in Convex (with automatic NextCloud persistence) and immediately queues them for AI analysis.
+  </Step>
+  <Step title="AI analyzes every image automatically">
+    A Vision Language Model (via OpenRouter) extracts a title, description, 5–10 tags, a 5-color palette, visual style, category, and project group for every image — no manual tagging required.
+  </Step>
+  <Step title="Generate cinematic variations">
+    Choose a modification mode (shot variation, b-roll, action shot, style variation, and more) and Pindeck generates new images using fal.ai Nano Banana Pro, linked back to the original via parent-child lineage.
+  </Step>
+  <Step title="Organize into boards and export">
+    Pin images to boards, then convert any board into a storyboard or pitch deck with one click.
+  </Step>
+</Steps>
+
+## Key capabilities
+
+- **Gallery view** — Responsive masonry grid with search, category/group filters, like and view counters, and a full detail modal
+- **Table view** — Sortable, filterable data table with global search, tag/color filtering, and pagination
+- **Project rows** — Group images by project name for shot-by-shot organization
+- **Discord bot** — Import images via emoji reaction or slash command, with an approval queue before AI processing
+- **NextCloud storage** — Originals, previews, and multi-resolution derivatives (320 px, 768 px, 1280 px) stored on your own infrastructure
+- **Real-time updates** — Convex subscriptions keep the UI in sync without manual refreshes
+
+<Note>
+  Pindeck is a production-first application. All scripts and build commands enforce a connection to your production Convex deployment before running.
+</Note>

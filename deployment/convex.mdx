@@ -1,0 +1,106 @@
+---
+title: 'Deploy to Convex'
+description: Deploy and configure the Pindeck backend on Convex Cloud.
+---
+
+Convex hosts Pindeck's backend: database, real-time queries, mutations, HTTP actions, auth, and media storage. This page walks you through creating a project and deploying your functions.
+
+## Prerequisites
+
+- A [Convex account](https://convex.dev)
+- The Convex CLI installed globally:
+
+```bash
+npm install -g convex
+```
+
+## Deploy
+
+<Steps>
+  <Step title="Create a Convex project">
+    Log in to the [Convex dashboard](https://dashboard.convex.dev) and create a new project. Once created, note your deployment name — it looks like `tremendous-jaguar-953`. Your project URLs will be:
+
+    - Client URL: `https://<deployment-name>.convex.cloud`
+    - HTTP/actions URL: `https://<deployment-name>.convex.site`
+  </Step>
+
+  <Step title="Set VITE_CONVEX_URL in your local environment">
+    Copy the example env file and set your production Convex URL:
+
+    ```bash
+    cp .env.example .env.local
+    ```
+
+    Then edit `.env.local`:
+
+    ```bash
+    VITE_CONVEX_URL=https://<deployment-name>.convex.cloud
+    VITE_CONVEX_SITE_URL=https://<deployment-name>.convex.site
+    CONVEX_DEPLOYMENT=<deployment-name>
+    ```
+  </Step>
+
+  <Step title="Configure environment variables in the Convex dashboard">
+    In your Convex project's **Settings → Environment Variables**, add the following:
+
+    | Variable | Description |
+    |----------|-------------|
+    | `JWT_PRIVATE_KEY` | Private key for Convex Auth JWT signing |
+    | `OPEN_ROUTER_KEY` | API key for OpenRouter (AI model routing) |
+    | `FAL_KEY` | API key for fal.ai (image generation) |
+    | `INGEST_API_KEY` | Shared secret for the Discord ingest HTTP endpoint |
+    | `NEXTCLOUD_WEBDAV_BASE_URL` | WebDAV base URL for your Nextcloud instance |
+    | `NEXTCLOUD_WEBDAV_USER` | Nextcloud username |
+    | `NEXTCLOUD_WEBDAV_APP_PASSWORD` | Nextcloud app password |
+    | `NEXTCLOUD_UPLOAD_PREFIX` | Upload path prefix (default: `pindeck/media-uploads`) |
+    | `AUTH_GOOGLE_ID` | Google OAuth client ID |
+    | `AUTH_GOOGLE_SECRET` | Google OAuth client secret |
+    | `AUTH_GITHUB_ID` | GitHub OAuth client ID |
+    | `AUTH_GITHUB_SECRET` | GitHub OAuth client secret |
+    | `SITE_URL` | Public URL of your deployed frontend (no trailing slash) |
+
+    <Tip>
+    `OPENROUTER_VLM_MODEL`, `OPENROUTER_PROVIDER_SORT`, `DISCORD_STATUS_WEBHOOK_URL`, and `NEXTCLOUD_UPLOAD_PREFIX` are optional. Omit them to use defaults.
+    </Tip>
+  </Step>
+
+  <Step title="Deploy Convex functions">
+    From the root of the repository, run:
+
+    ```bash
+    bun run deploy:convex
+    ```
+
+    This runs `bun run check:prod-target` first to confirm your environment is pointing at production, then calls `convex deploy`.
+  </Step>
+</Steps>
+
+## Verifying the deployment
+
+After deploying, confirm your local environment is correctly targeting production:
+
+```bash
+bun run check:prod-target
+```
+
+A passing check outputs:
+
+```
+Convex target check passed: production (<deployment-name>)
+```
+
+If it fails, double-check that `VITE_CONVEX_URL`, `VITE_CONVEX_SITE_URL`, and `CONVEX_DEPLOYMENT` are all set correctly in `.env.local`.
+
+## Re-deploying after changes
+
+Any time you change Convex functions or the schema, re-deploy by running the same command:
+
+```bash
+bun run deploy:convex
+```
+
+The production target check runs automatically before every deploy.
+
+<Warning>
+Do not use `convex dev` when targeting your production deployment. `convex dev` runs a local development backend and will conflict with your production Convex project. Use `bun run deploy:convex` for all production deployments.
+</Warning>

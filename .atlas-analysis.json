@@ -1,0 +1,112 @@
+{
+  "projectType": "saas",
+  "projectName": "Pindeck",
+  "projectDescription": "An AI-powered visual asset management platform for filmmakers and creatives that combines Pinterest-style organization with AI image analysis and cinematic variation generation.",
+  "theme": "luma",
+  "primaryColor": "#6366F1",
+  "lightColor": "#EEF2FF",
+  "darkColor": "#1E1B4B",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "environment-variables"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/gallery",
+              "features/upload",
+              "features/ai-analysis",
+              "features/ai-variations",
+              "features/boards",
+              "features/table-view",
+              "features/deck-view"
+            ]
+          },
+          {
+            "group": "Integrations",
+            "pages": [
+              "integrations/discord-bot",
+              "integrations/nextcloud-storage",
+              "integrations/openrouter-fal"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/overview",
+              "deployment/convex",
+              "deployment/vercel"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Convex Functions",
+            "pages": [
+              "api/images",
+              "api/boards",
+              "api/vision",
+              "api/media-storage"
+            ]
+          },
+          {
+            "group": "HTTP Endpoints",
+            "pages": [
+              "api/http-endpoints"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "AI image analysis via OpenRouter VLM (title, tags, palette, style, category auto-generated on upload)",
+    "AI cinematic variation generation using fal.ai Nano Banana Pro with 6 modification modes and 16 shot types",
+    "Pinterest-style boards with storyboard and pitch deck export",
+    "Discord bot integration for image import, moderation queue, and variation generation",
+    "NextCloud WebDAV storage with original, preview, and multi-resolution derivative uploads",
+    "Real-time UI updates via Convex subscriptions",
+    "Masonry gallery, advanced sortable/filterable TanStack Table view, and project-row grouping",
+    "Parent-child image lineage tracking for AI-generated remix chains",
+    "Password and anonymous authentication via Convex Auth"
+  ],
+  "publicApiSurface": [
+    "POST /ingestExternal — ingest an external image URL for a user (Discord bot integration)",
+    "POST /discordQueue — fetch pending Discord-imported images for moderation",
+    "POST /discordModerate — approve, reject, or generate variations for a Discord image",
+    "POST /admin/backfillNextcloud — migrate Convex-stored images to NextCloud",
+    "POST /smartAnalyzeImage — trigger async VLM analysis for an uploaded image",
+    "images.list(category?, group?, limit?) — list active images with optional filters",
+    "images.search(searchTerm, category?, group?) — full-text search over image titles",
+    "images.getById(id) — fetch a single image by ID",
+    "images.create(...) — create an image record (manual)",
+    "images.createExternal(...) — create an image from an external URL with deduplication",
+    "images.uploadMultiple(uploads[]) — multi-file upload with Convex storage + Nextcloud finalization",
+    "images.generateUploadUrl() — get a pre-signed Convex storage upload URL",
+    "images.finalizeUploads(imageIds[]) — promote draft images to active",
+    "images.toggleLike(imageId) — like/unlike an image",
+    "images.remove(id) — delete an image and its storage files",
+    "images.approveImage(imageId) / rejectImage(imageId) — moderate pending images",
+    "images.getGroups() — return the fixed list of project type groups",
+    "images.getCategories() — return all known genre categories",
+    "vision.generateVariations(imageId, variationCount, modificationMode, ...) — trigger AI variation generation",
+    "vision.getVariationPrompts(modificationMode, variationCount, ...) — preview variation prompts",
+    "vision.rerunSmartAnalysis(imageId, ...) — re-run VLM analysis on an existing image",
+    "boards.list() — list all boards for the authenticated user",
+    "boards.create(name, description?, isPublic?) — create a new board",
+    "boards.addImage(boardId, imageId) / removeImage(boardId, imageId) — manage board contents",
+    "boards.getBoardPreviewUrls(boardIds[], limit?) — fetch thumbnail URLs for board cards"
+  ]
+}

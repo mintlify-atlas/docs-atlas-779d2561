@@ -1,0 +1,274 @@
+---
+title: "Media storage API"
+description: "Internal Convex actions for NextCloud media persistence and image processing."
+---
+
+<Note>
+  These are internal Convex actions. They are called automatically by the system and are not accessible from client code. They are documented here for observability and debugging purposes.
+</Note>
+
+All media storage actions run in Node.js and communicate with a NextCloud instance over WebDAV. They require the following environment variables:
+
+- `NEXTCLOUD_WEBDAV_BASE_URL` — WebDAV base URL (e.g. `https://cloud.example.com/remote.php/dav/files/user`)
+- `NEXTCLOUD_WEBDAV_USER` — NextCloud username
+- `NEXTCLOUD_WEBDAV_APP_PASSWORD` — NextCloud app password
+- `NEXTCLOUD_UPLOAD_PREFIX` — Storage path prefix (default: `pindeck/media-uploads`)
+
+Optionally, a `MEDIA_GATEWAY_URL` / `MEDIA_GATEWAY_TOKEN` can be configured to route uploads through an external media processing service instead of processing images directly.
+
+---
+
+## Derivative URL structure
+
+Every persisted image produces four variants stored under a dated directory path:
+
+```
+pindeck/media-uploads/{year}/{MM_DD}/
+  original/{basename}.{ext}       ← full resolution original
+  preview/{basename}-preview.webp ← 640×360 WebP (cover crop)
+  low/{basename}-w320.webp        ← 320×180 WebP thumbnail
+  high/{basename}-w1280.webp      ← 1280×720 WebP
+  high/{basename}-w1920.webp      ← 1920×1080 WebP
+```
+
+The `derivativeUrls` object returned by storage actions maps these to public URLs:
+
+```typescript
+{
+  small: "https://cloud.example.com/.../low/{basename}-w320.webp",
+  medium: "https://cloud.example.com/.../high/{basename}-w1280.webp",
+  large: "https://cloud.example.com/.../high/{basename}-w1920.webp",
+}
+```
+
+---
+
+## NextCloud persistence status flow
+
+The `nextcloudPersistStatus` field on an image record tracks the upload lifecycle:
+
+```mermaid
+flowchart LR
+  A[pending] -->|finalizeUploadedImage succeeds| B[succeeded]
+  A -->|finalizeUploadedImage fails| C[failed]
+```
+
+Images created via `uploadMultiple` start with `nextcloudPersistStatus: "pending"`. Once `finalizeUploadedImage` completes successfully, the status transitions to `"succeeded"` and the temporary Convex storage file is deleted.
+
+---
+
+## Actions
+
+### `internal.mediaStorage.finalizeUploadedImage`
+
+Called automatically after `api.images.uploadMultiple`. Retrieves the image from temporary Convex storage, uploads it to NextCloud (generating preview and derivative variants), updates the image record with the persisted URLs, deletes the temporary Convex file, and schedules VLM smart analysis.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the draft image record to finalize.
+</ParamField>
+
+<ParamField body="userId" type="Id<'users'>" required>
+  ID of the uploading user, passed through to the VLM analysis job.
+</ParamField>
+
+<ParamField body="storageId" type="Id<'_storage'>" required>
+  Convex storage ID of the uploaded file.
+</ParamField>
+
+<ParamField body="title" type="string" required>
+  Image title, used for file naming and VLM context.
+</ParamField>
+
+<ParamField body="tags" type="string[]" required>
+  Tags passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="category" type="string" required>
+  Category passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Description passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Source attribution passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="sref" type="string">
+  Style reference string passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="group" type="string">
+  Project group passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="projectName" type="string">
+  Project name passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="moodboardName" type="string">
+  Moodboard name passed to the VLM analysis job.
+</ParamField>
+
+<ParamField body="variationCount" type="number">
+  Number of variations to auto-generate after analysis. Clamped to 0–12. Defaults to 0.
+</ParamField>
+
+<ParamField body="sourceType" type="string">
+  One of `upload`, `discord`, `pinterest`, `ai`.
+</ParamField>
+
+**Returns** `{ ok: true, imageUrl: string } | { ok: false, error: string }`
+
+On failure, the image record's `nextcloudPersistStatus` is set to `"failed"` and `aiStatus` is set to `"failed"`.
+
+---
+
+### `internal.mediaStorage.persistExternalImageFromUrl`
+
+Downloads an image from an external URL, generates a preview and three derivative sizes, and uploads all files to NextCloud. Used during Discord and Pinterest imports.
+
+<ParamField body="sourceUrl" type="string" required>
+  Public URL of the image to download and persist.
+</ParamField>
+
+<ParamField body="title" type="string">
+  Optional title, used for the NextCloud file name.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="imageUrl" type="string" required>
+  Public NextCloud URL of the stored original.
+</ResponseField>
+
+<ResponseField name="previewUrl" type="string" required>
+  Public URL of the 640×360 WebP preview.
+</ResponseField>
+
+<ResponseField name="storagePath" type="string" required>
+  Relative WebDAV path of the original file.
+</ResponseField>
+
+<ResponseField name="previewStoragePath" type="string" required>
+  Relative WebDAV path of the preview file.
+</ResponseField>
+
+<ResponseField name="derivativeUrls" type="object" required>
+  Public URLs for the three derivative sizes.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>320×180 WebP.</ResponseField>
+    <ResponseField name="medium" type="string" required>1280×720 WebP.</ResponseField>
+    <ResponseField name="large" type="string" required>1920×1080 WebP.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="derivativeStoragePaths" type="object" required>
+  WebDAV paths for the three derivative files.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>Path to the 320×180 derivative.</ResponseField>
+    <ResponseField name="medium" type="string" required>Path to the 1280×720 derivative.</ResponseField>
+    <ResponseField name="large" type="string" required>Path to the 1920×1080 derivative.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### `internal.mediaStorage.persistGeneratedImageFromUrl`
+
+Same behavior as `persistExternalImageFromUrl`, but designed for AI-generated image URLs from fal.ai. Returns a discriminated union to allow graceful error handling when NextCloud is unavailable.
+
+<ParamField body="sourceUrl" type="string" required>
+  URL of the AI-generated image to persist.
+</ParamField>
+
+<ParamField body="title" type="string">
+  Optional title for file naming.
+</ParamField>
+
+**Returns** `{ ok: true, imageUrl, previewUrl, storagePath, previewStoragePath, derivativeUrls, derivativeStoragePaths } | { ok: false, error: string }`
+
+When NextCloud is not configured (`ok: false`), `error` is `"Nextcloud not configured"`. The caller (`internalGenerateRelatedImages`) treats this as a non-fatal condition and continues.
+
+---
+
+### `internal.mediaStorage.publishStoredImagePaths`
+
+Derives public NextCloud share URLs from already-stored WebDAV paths. Used by the backfill migration to publish images that were uploaded privately without a public share link.
+
+<ParamField body="storagePath" type="string" required>
+  Relative WebDAV path of the stored original.
+</ParamField>
+
+<ParamField body="previewStoragePath" type="string">
+  Relative WebDAV path of the preview file.
+</ParamField>
+
+<ParamField body="derivativeStoragePaths" type="object">
+  Relative WebDAV paths for derivative files.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>Path to the 320×180 derivative.</ResponseField>
+    <ResponseField name="medium" type="string" required>Path to the 1280×720 derivative.</ResponseField>
+    <ResponseField name="large" type="string" required>Path to the 1920×1080 derivative.</ResponseField>
+  </Expandable>
+</ParamField>
+
+**Returns**
+
+<ResponseField name="imageUrl" type="string" required>
+  Public URL for the original.
+</ResponseField>
+
+<ResponseField name="previewUrl" type="string">
+  Public URL for the preview (if `previewStoragePath` was provided).
+</ResponseField>
+
+<ResponseField name="derivativeUrls" type="object">
+  Public URLs for derivatives (if `derivativeStoragePaths` was provided).
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>320×180 public URL.</ResponseField>
+    <ResponseField name="medium" type="string" required>1280×720 public URL.</ResponseField>
+    <ResponseField name="large" type="string" required>1920×1080 public URL.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+### `internal.mediaStorage.reprocessStoredImagePaths`
+
+Re-downloads the stored original from NextCloud and regenerates all preview and derivative variants. Used by the backfill migration when derivatives are missing or stale.
+
+<ParamField body="storagePath" type="string" required>
+  Relative WebDAV path of the stored original to reprocess.
+</ParamField>
+
+<ParamField body="title" type="string">
+  Optional title for file naming of regenerated derivatives.
+</ParamField>
+
+**Returns** the full `UploadedImage` object: `{ imageUrl, previewUrl, storagePath, previewStoragePath, derivativeUrls, derivativeStoragePaths }`.
+
+---
+
+### `internal.mediaStorage.cleanupNextcloudPaths`
+
+Deletes a list of files from NextCloud. Called automatically when an image is rejected via `api.images.rejectImage` or deleted via `api.images.remove`.
+
+<ParamField body="paths" type="string[]" required>
+  Relative WebDAV paths to delete. Duplicates are deduplicated before deletion. Empty or blank strings are skipped.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="deleted" type="number" required>
+  Number of files successfully deleted.
+</ResponseField>
+
+<ResponseField name="failed" type="number" required>
+  Number of files that could not be deleted. Failures are logged as warnings but do not throw.
+</ResponseField>
+
+<Tip>
+  A `failed` count greater than 0 usually means the file was already absent from NextCloud. It is safe to ignore in most cases.
+</Tip>

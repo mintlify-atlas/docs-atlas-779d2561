@@ -1,80 +1,100 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: 'Quick start'
+description: Get Pindeck running and upload your first image.
 ---
 
-## Get started in three steps
+## Prerequisites
 
-Get your documentation site running locally and make your first customization.
+Before you begin, make sure you have:
 
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+- **Bun** (`bun@1.3.2` or later) — Pindeck uses Bun as its package manager and runtime
+- A **Convex account** and a production deployment at [convex.dev](https://convex.dev)
+- An **OpenRouter API key** for VLM-powered image analysis
+- A **fal.ai API key** for cinematic image variation generation
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Pindeck is production-first — `dev`, `build`, `serve`, and `deploy:convex` all verify your Convex URL targets the production deployment before running. Commands fail immediately if `.env.local` points to a non-production deployment.
 </Note>
+
+## Set up the project
+
+<Steps>
+  <Step title="Install dependencies">
+    Clone the repository and install all packages:
+
+    ```bash
+    bun install
+    ```
+  </Step>
+
+  <Step title="Copy the env file">
+    Create your local environment file from the provided example:
+
+    ```bash
+    cp .env.example .env.local
+    ```
+  </Step>
+
+  <Step title="Set your Convex deployment URL">
+    Open `.env.local` and set `VITE_CONVEX_URL` to your production Convex deployment URL. Use the `.convex.cloud` URL — not the `.convex.site` URL.
+
+    ```bash
+    VITE_CONVEX_URL=https://your-deployment-name.convex.cloud
+    ```
+
+    This value is validated before every `build`, `serve`, and `deploy:convex` run. If it is missing or points to a non-production deployment, the command exits immediately.
+  </Step>
+
+  <Step title="Deploy Convex functions">
+    Push your backend functions to your production Convex deployment:
+
+    ```bash
+    bun run deploy:convex
+    ```
+
+    This verifies your production target first, then runs `convex deploy`.
+  </Step>
+
+  <Step title="Build and serve the app">
+    Build the production bundle and start the preview server:
+
+    <CodeGroup>
+
+    ```bash Build
+    bun run build
+    ```
+
+    ```bash Serve
+    bun run serve
+    ```
+
+    </CodeGroup>
+
+    The app is available at **http://localhost:4173**. `bun run serve` automatically kills any existing process on port 4173 before starting.
+  </Step>
+</Steps>
+
+## Sign in
+
+Pindeck supports two authentication methods:
+
+- **Password** — register with an email address and password
+- **Anonymous** — sign in instantly without credentials
+
+Both options are presented on the sign-in screen. Authentication is backed by Convex Auth with RSA/JWT token signing.
+
+## Upload your first image
+
+1. After signing in, open the **Upload** tab.
+2. Drag and drop image files onto the upload area, or click to open the file picker.
+3. Fill in any metadata (title, category, group) — or leave fields blank and let AI fill them in. Click **Upload** to submit. Images start in `draft` state.
+
+## Watch AI analysis run
+
+After upload, Pindeck automatically triggers analysis via OpenRouter:
+
+- A Vision Language Model (default: `qwen/qwen3-vl-8b-instruct`) generates a title, description, tags, a 5-color palette, visual style, category, and mood board suggestions.
+- Image status moves from `draft` → `processing` (AI analysis) → review queue → `active` once you finalize the upload.
+- Once active, the image appears in the **Gallery** with all generated metadata visible in the detail modal.
+
+From the detail modal you can trigger fal.ai variation generation — select a modification mode (Shot Variation, B-Roll, Style Variation, and more) to produce cinematic variants of your uploaded image.

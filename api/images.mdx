@@ -1,0 +1,679 @@
+---
+title: "Images API"
+description: "Convex queries and mutations for managing images."
+---
+
+## Image object
+
+Every query that returns images includes these fields.
+
+<ResponseField name="_id" type="Id<'images'>" required>
+  Unique Convex document ID for the image.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Display title of the image.
+</ResponseField>
+
+<ResponseField name="imageUrl" type="string" required>
+  Public URL of the full-resolution original image.
+</ResponseField>
+
+<ResponseField name="tags" type="string[]" required>
+  Array of descriptive tags. Uploads always include `"original"`.
+</ResponseField>
+
+<ResponseField name="category" type="string" required>
+  Visual category (e.g. `"Cinematic"`, `"Film"`, `"Landscape"`).
+</ResponseField>
+
+<ResponseField name="uploadedBy" type="Id<'users'>" required>
+  ID of the user who uploaded or imported the image.
+</ResponseField>
+
+<ResponseField name="likes" type="number" required>
+  Total like count.
+</ResponseField>
+
+<ResponseField name="views" type="number" required>
+  Total view count.
+</ResponseField>
+
+<ResponseField name="isLiked" type="boolean" required>
+  Whether the authenticated caller has liked this image. Always `false` for unauthenticated requests.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  AI-generated or user-provided description.
+</ResponseField>
+
+<ResponseField name="previewUrl" type="string">
+  URL of the preview-sized image (640×360 WebP).
+</ResponseField>
+
+<ResponseField name="storageId" type="Id<'_storage'>">
+  Temporary Convex storage ID. Present only during upload before NextCloud finalization.
+</ResponseField>
+
+<ResponseField name="source" type="string">
+  Original source attribution string (e.g. `"AI Generation"`).
+</ResponseField>
+
+<ResponseField name="sref" type="string">
+  Style reference string passed to generation models.
+</ResponseField>
+
+<ResponseField name="colors" type="string[]">
+  Array of five hex color codes extracted by VLM analysis.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Lifecycle status. One of `draft`, `pending`, or `active`.
+</ResponseField>
+
+<ResponseField name="aiStatus" type="string">
+  AI processing status. One of `queued`, `processing`, `completed`, or `failed`.
+</ResponseField>
+
+<ResponseField name="group" type="string">
+  Project type group. One of: `Commercial`, `Film`, `Moodboard`, `Spec Commercial`, `Spec Music Video`, `Music Video`, `TV Series`, `Web Series`, `Video Game Cinematic`.
+</ResponseField>
+
+<ResponseField name="projectName" type="string">
+  Name of the production project this image belongs to.
+</ResponseField>
+
+<ResponseField name="moodboardName" type="string">
+  Name of the moodboard this image belongs to (reference images only).
+</ResponseField>
+
+<ResponseField name="parentImageId" type="Id<'images'>">
+  ID of the source image this was generated from (AI variations only).
+</ResponseField>
+
+<ResponseField name="sourceType" type="string">
+  Origin of the image. One of: `upload`, `discord`, `pinterest`, `ai`.
+</ResponseField>
+
+<ResponseField name="nextcloudPersistStatus" type="string">
+  NextCloud upload status. One of `pending`, `succeeded`, or `failed`.
+</ResponseField>
+
+<ResponseField name="derivativeUrls" type="object">
+  Public URLs for resized derivative images.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string">
+      320×180 WebP thumbnail.
+    </ResponseField>
+    <ResponseField name="medium" type="string">
+      1280×720 WebP image.
+    </ResponseField>
+    <ResponseField name="large" type="string">
+      1920×1080 WebP image.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Queries
+
+### `api.images.list`
+
+Returns a page of active images, optionally filtered by category and/or group.
+
+<ParamField query="category" type="string">
+  Filter to images whose `category` exactly matches this value.
+</ParamField>
+
+<ParamField query="group" type="string">
+  Filter to images whose `group` exactly matches this value.
+</ParamField>
+
+<ParamField query="limit" type="number" default="50">
+  Maximum number of images to return. Defaults to 50.
+</ParamField>
+
+**Returns** `Image[]` — array of image objects with `isLiked` populated for the authenticated user.
+
+---
+
+### `api.images.search`
+
+Full-text search across image titles, with optional category and group filters.
+
+<ParamField query="searchTerm" type="string" required>
+  Text to search for in image titles.
+</ParamField>
+
+<ParamField query="category" type="string">
+  Restrict results to this category.
+</ParamField>
+
+<ParamField query="group" type="string">
+  Restrict results to this group.
+</ParamField>
+
+**Returns** `Image[]` — up to 50 matching images with `isLiked` populated. Only `active` images are returned.
+
+---
+
+### `api.images.getById`
+
+Fetch a single image by its ID.
+
+<ParamField query="id" type="Id<'images'>" required>
+  The Convex document ID of the image.
+</ParamField>
+
+**Returns** `Image | null` — the image with `isLiked` populated, or `null` if not found.
+
+---
+
+### `api.images.getGroups`
+
+Returns the list of valid `group` values.
+
+No arguments.
+
+**Returns** `string[]` — the following values in order:
+
+```typescript
+[
+  "Commercial",
+  "Film",
+  "Moodboard",
+  "Spec Commercial",
+  "Spec Music Video",
+  "Music Video",
+  "TV Series",
+  "Web Series",
+  "Video Game Cinematic",
+]
+```
+
+---
+
+### `api.images.getCategories`
+
+Returns all known categories, combining built-in defaults with any categories already used in the database.
+
+No arguments.
+
+**Returns** `string[]` — sorted array of category strings. Built-in defaults include `Abstract`, `Architecture`, `Art`, `Blockbuster Film`, `Character Design`, `Cinematic`, `Commercial`, `Design`, `Environment`, `Fashion`, `Film`, `Gaming`, `Headshot`, `Indy Film`, `Illustration`, `Interior`, `Landscape`, `Photography`, `Sci-Fi`, `Streetwear`, `Technology`, `Texture`, `UI/UX`, `Vintage`.
+
+---
+
+### `api.images.getDraftImages`
+
+Returns draft images owned by the authenticated user.
+
+No arguments. Requires authentication.
+
+**Returns** `Image[]` — images with `status: "draft"`, newest first.
+
+---
+
+### `api.images.getProcessingImages`
+
+Returns images with `aiStatus: "processing"` that were uploaded within the last 18 hours.
+
+No arguments. Requires authentication.
+
+<Note>
+  Images older than 18 hours are excluded from the active processing queue even if their `aiStatus` has not been updated. Use `api.images.clearMyStaleProcessingImages` to mark stale records as failed.
+</Note>
+
+**Returns** `Image[]` — processing images from the last 18 hours.
+
+---
+
+### `api.images.getPendingImages`
+
+Returns images with `status: "pending"` (awaiting approval) owned by the authenticated user.
+
+No arguments. Requires authentication.
+
+**Returns** `Image[]` — pending images, newest first.
+
+---
+
+## Mutations
+
+### `api.images.create`
+
+Create a new image record directly from a URL. Use this for simple imports where you already have a hosted URL.
+
+<ParamField body="title" type="string" required>
+  Display title for the image.
+</ParamField>
+
+<ParamField body="imageUrl" type="string" required>
+  Publicly accessible URL of the image.
+</ParamField>
+
+<ParamField body="tags" type="string[]" required>
+  Tags describing the image. The tag `"original"` is appended automatically.
+</ParamField>
+
+<ParamField body="category" type="string" required>
+  Visual category for the image.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional description.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Source attribution string.
+</ParamField>
+
+<ParamField body="sref" type="string">
+  Style reference string.
+</ParamField>
+
+**Returns** `Id<'images'>` — the ID of the created image.
+
+---
+
+### `api.images.createExternal`
+
+Create an image record from an external import (Discord, Pinterest, or AI) with full metadata and deduplication.
+
+If a record with the same `externalId` already exists, the existing ID is returned immediately. If a record with the same `imageUrl` already exists for the current user, that ID is returned instead.
+
+<ParamField body="title" type="string" required>
+  Display title. Defaults to `"Untitled"` if empty.
+</ParamField>
+
+<ParamField body="imageUrl" type="string" required>
+  Publicly accessible URL of the full image.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional description.
+</ParamField>
+
+<ParamField body="previewUrl" type="string">
+  URL of a smaller preview version.
+</ParamField>
+
+<ParamField body="tags" type="string[]">
+  Tags. Defaults to `["original"]`.
+</ParamField>
+
+<ParamField body="category" type="string">
+  Visual category. Defaults to `"General"`.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Source attribution.
+</ParamField>
+
+<ParamField body="sref" type="string">
+  Style reference string.
+</ParamField>
+
+<ParamField body="storagePath" type="string">
+  Relative NextCloud WebDAV path of the stored original (e.g. `pindeck/media-uploads/2024/12_01/original/image.jpg`). Path traversal sequences are rejected.
+</ParamField>
+
+<ParamField body="previewStoragePath" type="string">
+  NextCloud path of the preview file.
+</ParamField>
+
+<ParamField body="derivativeUrls" type="object">
+  Pre-computed public URLs for derivatives.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>320×180 WebP URL.</ResponseField>
+    <ResponseField name="medium" type="string" required>1280×720 WebP URL.</ResponseField>
+    <ResponseField name="large" type="string" required>1920×1080 WebP URL.</ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="derivativeStoragePaths" type="object">
+  NextCloud paths for derivative files.
+  <Expandable title="properties">
+    <ResponseField name="small" type="string" required>Path to the 320×180 derivative.</ResponseField>
+    <ResponseField name="medium" type="string" required>Path to the 1280×720 derivative.</ResponseField>
+    <ResponseField name="large" type="string" required>Path to the 1920×1080 derivative.</ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="externalId" type="string">
+  External platform ID for deduplication (e.g. a Discord message attachment ID).
+</ParamField>
+
+<ParamField body="sourceType" type="string">
+  Origin of the image. One of: `upload`, `discord`, `pinterest`, `ai`.
+</ParamField>
+
+<ParamField body="sourceUrl" type="string">
+  Original source URL before any processing.
+</ParamField>
+
+<ParamField body="importBatchId" type="Id<'importBatches'>">
+  ID of the import batch this image belongs to.
+</ParamField>
+
+**Returns** `Id<'images'>` — the ID of the created or existing image.
+
+<Note>
+  Discord imports (`sourceType: "discord"`) are created with `status: "pending"` and `aiStatus: "queued"`. All other source types are created as `status: "active"` with `aiStatus: "processing"`, and VLM analysis is scheduled immediately.
+</Note>
+
+---
+
+### `api.images.generateUploadUrl`
+
+Generates a pre-signed Convex storage upload URL. Use this before calling `api.images.uploadMultiple`.
+
+No arguments. Requires authentication.
+
+**Returns** `string` — a short-lived upload URL. Upload your image file to this URL with a `PUT` request.
+
+```typescript
+// 1. Get the upload URL
+const uploadUrl = await convex.mutation(api.images.generateUploadUrl, {});
+
+// 2. Upload the file
+const result = await fetch(uploadUrl, {
+  method: "PUT",
+  headers: { "Content-Type": file.type },
+  body: file,
+});
+const { storageId } = await result.json();
+
+// 3. Create the image record
+const [imageId] = await convex.mutation(api.images.uploadMultiple, {
+  uploads: [{ storageId, title: "My image", category: "Film", tags: [] }],
+});
+```
+
+---
+
+### `api.images.uploadMultiple`
+
+Create image records from one or more Convex storage uploads. Each image is created as a draft and the system schedules NextCloud finalization and VLM analysis automatically.
+
+<ParamField body="uploads" type="object[]" required>
+  Array of upload descriptors.
+  <Expandable title="upload properties">
+    <ResponseField name="storageId" type="Id<'_storage'>" required>
+      Convex storage ID returned by the upload URL response.
+    </ResponseField>
+    <ResponseField name="title" type="string" required>
+      Display title.
+    </ResponseField>
+    <ResponseField name="category" type="string" required>
+      Visual category.
+    </ResponseField>
+    <ResponseField name="tags" type="string[]" required>
+      Descriptive tags.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      Optional description.
+    </ResponseField>
+    <ResponseField name="source" type="string">
+      Source attribution.
+    </ResponseField>
+    <ResponseField name="sref" type="string">
+      Style reference string.
+    </ResponseField>
+    <ResponseField name="colors" type="string[]">
+      Pre-computed hex color palette.
+    </ResponseField>
+    <ResponseField name="group" type="string">
+      Project type group.
+    </ResponseField>
+    <ResponseField name="projectName" type="string">
+      Production project name.
+    </ResponseField>
+    <ResponseField name="moodboardName" type="string">
+      Moodboard name (for reference images).
+    </ResponseField>
+    <ResponseField name="originalFileName" type="string">
+      Original file name, used to infer extension.
+    </ResponseField>
+    <ResponseField name="uniqueId" type="string">
+      Client-specified unique identifier for deduplication.
+    </ResponseField>
+    <ResponseField name="variationCount" type="number">
+      Number of AI variations to auto-generate after smart analysis. Defaults to 0 (no auto-generation).
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+**Returns** `Id<'images'>[]` — array of created image IDs, in the same order as the input `uploads` array.
+
+---
+
+### `api.images.finalizeUploads`
+
+Promote draft images to `active` status. Call this after the user confirms their upload batch is complete.
+
+<ParamField body="imageIds" type="Id<'images'>[]" required>
+  IDs of the draft images to activate. Only images owned by the authenticated user are updated.
+</ParamField>
+
+**Returns** `null`
+
+---
+
+### `api.images.toggleLike`
+
+Toggle the authenticated user's like on an image.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to like or unlike.
+</ParamField>
+
+**Returns** `boolean` — `true` if the image is now liked, `false` if it is now unliked.
+
+---
+
+### `api.images.incrementViews`
+
+Increment the view counter for an image. Call this when an image is displayed to a user.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image that was viewed.
+</ParamField>
+
+**Returns** `null`
+
+---
+
+### `api.images.remove`
+
+Permanently delete an image and its associated storage files. Only the image owner can delete it.
+
+<ParamField body="id" type="Id<'images'>" required>
+  ID of the image to delete.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the image was deleted.
+</ResponseField>
+
+<Warning>
+  This is irreversible. Both the Convex storage file and all NextCloud storage paths (original, preview, and derivatives) are deleted.
+</Warning>
+
+---
+
+### `api.images.approveImage`
+
+Approve a pending or draft image. For Discord-sourced images, this transitions the image to `draft` and triggers VLM analysis. For all other sources, the image transitions directly to `active`.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to approve.
+</ParamField>
+
+**Returns** `null`
+
+---
+
+### `api.images.rejectImage`
+
+Reject and permanently delete an image. Only the image owner can reject it.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to reject.
+</ParamField>
+
+**Returns** `null`
+
+<Warning>
+  Rejection permanently deletes the image record and all associated storage files.
+</Warning>
+
+---
+
+### `api.images.clearMyStaleProcessingImages`
+
+Mark stale `processing` images as `failed`. Useful for cleaning up stuck AI jobs.
+
+<ParamField body="olderThanHours" type="number" default="18">
+  Images with `uploadedAt` older than this many hours are marked as failed. Minimum is 1 hour.
+</ParamField>
+
+**Returns** `number` — count of images updated from `processing` to `failed`.
+
+---
+
+### `api.images.backfillGenerationsFromAiImages`
+
+Backfill `generations` records for AI-generated images that predate the generations table. Scans the authenticated user's images for those tagged `"generated"` or sourced as `"AI Generation"` and inserts missing records.
+
+<ParamField body="limit" type="number" default="400">
+  Maximum number of images to scan. Capped at 2000.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="scanned" type="number" required>
+  Number of AI images found in the scan.
+</ResponseField>
+
+<ResponseField name="inserted" type="number" required>
+  Number of new generation records created.
+</ResponseField>
+
+<ResponseField name="skippedExisting" type="number" required>
+  Number of images skipped because a generation record already existed.
+</ResponseField>
+
+---
+
+### `api.images.updateImageMetadata`
+
+Update editable metadata fields on an existing image. Only fields that are provided are changed — omitted fields are left unchanged. Any authenticated user can update metadata on any image (curation tool behavior).
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to update.
+</ParamField>
+
+<ParamField body="title" type="string">
+  New display title.
+</ParamField>
+
+<ParamField body="description" type="string">
+  New description.
+</ParamField>
+
+<ParamField body="tags" type="string[]">
+  Replacement tag array.
+</ParamField>
+
+<ParamField body="category" type="string">
+  New category value.
+</ParamField>
+
+<ParamField body="source" type="string">
+  New source attribution.
+</ParamField>
+
+<ParamField body="sref" type="string">
+  New style reference string.
+</ParamField>
+
+<ParamField body="colors" type="string[]">
+  Replacement color palette (hex codes).
+</ParamField>
+
+<ParamField body="group" type="string">
+  New project type group.
+</ParamField>
+
+<ParamField body="projectName" type="string">
+  New project name.
+</ParamField>
+
+<ParamField body="moodboardName" type="string">
+  New moodboard name.
+</ParamField>
+
+<ParamField body="uniqueId" type="string">
+  New unique identifier.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="success" type="boolean" required>
+  `true` when the update was applied.
+</ResponseField>
+
+---
+
+### `api.images.setAiStatus`
+
+Manually set an image's `aiStatus` to `completed` or `failed`. Use this to unstick images that are stuck in `processing`.
+
+<ParamField body="imageId" type="Id<'images'>" required>
+  ID of the image to update. Must be owned by the authenticated user.
+</ParamField>
+
+<ParamField body="status" type="string" required>
+  One of `"completed"` or `"failed"`.
+</ParamField>
+
+**Returns** `null`
+
+---
+
+### `api.images.setProjectRowOrder`
+
+Reorder images within a project row and optionally move images to a different project. Called by the gallery's drag-and-drop project row view.
+
+<ParamField body="projectName" type="string" required>
+  The project name to assign all images to.
+</ParamField>
+
+<ParamField body="imageIds" type="Id<'images'>[]" required>
+  Ordered list of image IDs. Each image's `projectOrder` is set to its index in this array, and its `projectName` is set to the provided value.
+</ParamField>
+
+**Returns** `null`
+
+---
+
+### `api.images.backfillNextcloudFailedUploads`
+
+Reschedule NextCloud persistence for images still in Convex storage. Targets images where `sourceType = "upload"`, `storageProvider = "convex"`, and `storageId` is still present.
+
+<ParamField body="limit" type="number" default="50">
+  Maximum number of images to reschedule. Capped at 200.
+</ParamField>
+
+**Returns**
+
+<ResponseField name="scheduled" type="number" required>
+  Number of images for which NextCloud finalization was rescheduled.
+</ResponseField>
+
+```bash
+bunx convex run images:backfillNextcloudFailedUploads '{"limit":50}'
+```

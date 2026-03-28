@@ -1,0 +1,95 @@
+---
+title: "Gallery"
+description: Browse and explore your visual library in masonry grid or project-row view.
+---
+
+The Gallery is Pindeck's primary view. It loads automatically after you sign in and shows all active images in your library.
+
+## Layout modes
+
+Use the **View** toggle at the top-right of the gallery to switch between two display modes.
+
+<Tabs>
+  <Tab title="Random (masonry)">
+    The default view. Images are arranged in a multi-column masonry grid — up to 6 columns on large screens. The order is shuffled once per hour so the layout feels fresh each session without changing on every page load.
+
+    Each card shows the image at its natural aspect ratio. On hover, a semi-transparent overlay appears with:
+    - **Like** and **Save to board** icon buttons (top-right)
+    - **Generate** menu button (magic wand icon, top-right)
+    - Title, like count, and view count in a gradient bar at the bottom
+  </Tab>
+  <Tab title="Project rows">
+    Appears only when at least one image in your library has a **Project Name** assigned. Images are grouped into horizontal scrollable rows by project name, sorted by each image's `projectOrder` value.
+
+    Each row header shows the project name, its group badge (e.g. Film, Commercial), and a shot count.
+
+    You can drag-and-drop images within or between project rows to reorder them. The new order is saved immediately.
+  </Tab>
+</Tabs>
+
+### Sref tag filter
+
+The **Sref Tag** toggle (in the View bar) narrows the gallery to images that have a `sref` style reference number set — either in the dedicated sref field or in a tag starting with `sref:`. This is useful when browsing Midjourney reference images specifically.
+
+## Searching images
+
+The search bar in the top header performs real-time full-text search across image titles. Results update as you type. The search is powered by a Convex search index and respects any active category or group filters.
+
+<Note>
+  Search currently matches against titles only, not tags or descriptions.
+</Note>
+
+## Category and group filters
+
+Below the tab bar on the Gallery view, a filter row lets you narrow results:
+
+- **Genre (category)** — e.g. Film, Commercial, Cinematic, Fashion, Architecture. Select one to show only images in that category.
+- Filters stack with the search bar: searching "sunset" while a category is active returns only matching images in that category.
+
+The available categories are drawn from your actual library plus a set of defaults (Abstract, Architecture, Art, Blockbuster Film, Cinematic, Commercial, etc.).
+
+## Image detail modal
+
+Click any image to open its detail modal. The modal shows:
+
+| Section | Contents |
+|---|---|
+| Image | Full-width at 16:9 aspect ratio |
+| Title | Editable display name; click the copy icon to copy to clipboard |
+| Category & Group | Soft badge and outline badge |
+| Description | Short AI-generated or user-set description; copy icon |
+| Sref | Monospace `--sref <value>` box; click to copy the full `--sref` flag |
+| Colors | Up to 8 clickable hex swatches sorted dark-to-light; click to copy |
+| Tags | Color-coded badges; click to copy the tag text |
+| Stats | Like count and view count |
+
+Opening the modal automatically increments the image's view counter.
+
+### Actions in the modal
+
+<CardGroup cols={3}>
+  <Card title="Like" icon="heart">
+    Toggle a like on the image. The heart button turns red when liked.
+  </Card>
+  <Card title="Save" icon="bookmark">
+    Add the image to an existing board from a dropdown, or create a new board inline.
+  </Card>
+  <Card title="Generate" icon="wand-magic-sparkles">
+    Opens a sub-menu with three options: **Variations**, **Storyboard**, and **Deck**.
+  </Card>
+</CardGroup>
+
+Selecting **Variations** from the Generate menu opens the [Generate Variations modal](/features/ai-variations). Selecting **Storyboard** or **Deck** creates a generation record immediately and navigates to the relevant view.
+
+## Liking images
+
+You can like an image from two places:
+
+1. The hover overlay on any gallery card (heart icon, top-right)
+2. The **Like** button inside the image detail modal
+
+Liking is per-user. The like count shown on cards and in the modal reflects all users' likes.
+
+<Tip>
+  Use likes as a quick personal shortlist. You can later filter to liked images using the Table view.
+</Tip>
